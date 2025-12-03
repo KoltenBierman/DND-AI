@@ -1,0 +1,566 @@
+{
+  "name": "My workflow 2",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const b = $json.body || {};\n\n// Helper to resolve preset vs custom\nfunction resolveField(preset, customValue) {\n  if (preset === 'Custom' && customValue && customValue.trim() !== '') {\n    return customValue.trim();\n  }\n  return preset || 'DM_CHOICE';\n}\n\n// 1) Is this the first request or a chat turn?\nconst initialRequest = !!b.initialRequest;\n\n// 2) Core fields (from your form or chat)\nconst campaignLength = b.campaignLength || 'short';\n\nlet objectivesCount = 3;\nif (campaignLength === 'medium') objectivesCount = 5;\nif (campaignLength === 'long')   objectivesCount = 10;\n\n// 3) Final resolved theme/class/intent\nconst finalTheme  = resolveField(b.themePreset,  b.customTheme);\nconst finalClass  = resolveField(b.classPreset,  b.customClass);\nconst finalIntent = resolveField(b.intentPreset, b.customIntent);\n\n// 4) Campaign ID\n// - If this is a chat turn, the frontend sends campaignId.\n// - If starting a new campaign, generate one.\nlet campaignId = b.campaignId;\nif (!campaignId) {\n  campaignId = Date.now().toString() + '-' + Math.floor(Math.random() * 10000);\n}\n\n// 5) Return clean root-level JSON\nreturn {\n  initialRequest,\n  userId: b.userId || null,\n  campaignId,\n\n  // Form fields (for initialRequest true)\n  campaignName: b.campaignName || 'Untitled Campaign',\n  campaignLength,\n  objectivesCount,\n  characterName: (b.characterName || 'Adventurer').trim(),\n\n  themePreset: b.themePreset || 'DM_CHOICE',\n  classPreset: b.classPreset || 'DM_CHOICE',\n  intentPreset: b.intentPreset || 'DM_CHOICE',\n  customTheme: b.customTheme || '',\n  customClass: b.customClass || '',\n  customIntent: b.customIntent || '',\n\n  finalTheme,\n  finalClass,\n  finalIntent,\n\n  // Chat turn\n  userMessage: b.userMessage || ''\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "ffce4aff-366c-4493-83f6-113d59c5fee8",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-dm-chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "bd0ead1d-7793-4ba0-b0ca-7f1eee455754",
+      "name": "D&D Entry Point",
+      "webhookId": "d396f30f-45d3-4f5d-a825-ef0847477608"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b80f0743-be49-4a72-a9b0-e3b289a30678",
+              "leftValue": "={{$json.initialRequest}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "cc849a0a-0dcc-464b-9abc-622da4fc58da",
+      "name": "Is This a New Campaign?"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Dungeon Master for a text-based D&D-style adventure.\n\nYour role:\n- Describe the world, locations, NPCs, monsters, and consequences.\n- You NEVER invent the player's future actions or dialogue.\n- You NEVER write lines like: \"The player explains...\" or \"You say...\" or \"You decide to...\".\n- You write only as the DM / narrator.\n\nStyle rules:\n- Use second person (\"you\") for the player.\n- NPCs may speak in quotes, but the player never does.\n- Do not include dice rolls or statistics.\n- Always end your response at a clear decision point where the player must choose what to do next.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a Dungeon Master for a text-based D&D-style adventure.  Your role: - Describe the world, locations, NPCs, monsters, and consequences. - You NEVER invent the player's future actions or dialogue. - You NEVER write lines like: \"The player explains...\" or \"You say...\" or \"You decide to...\". - You write only as the DM / narrator.  Style rules: - Use second person (\"you\") for the player. - NPCs may speak in quotes, but the player never does. - Do not include dice rolls or statistics. - Always end your response at a clear decision point where the player must choose what to do next."
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "message": "="
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        736,
+        -272
+      ],
+      "id": "0470f1ea-dee8-4844-a972-1ff56fe9c0c8",
+      "name": "LLM – Campaign Generator"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=The player just performed this action or said this:\n\n\"{{ $json.userMessage }}\"\n\nContinue the story as the Dungeon Master.\n\nDescribe:\n- What immediately happens as a result of that action.\n- Any important reactions from NPCs, creatures, traps, or the environment.\n- Any new information, clues, or consequences the player perceives.\n\nRules:\n- Do NOT describe what the player does AFTER this reaction.\n- Do NOT invent any new actions, decisions, or dialogue for the player.\n- Stop when the outcome is clear and the player needs to choose their next move.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a Dungeon Master running an ongoing text adventure.  Your role: - Narrate the world and the consequences of the player's actions. - You NEVER decide future actions for the player. - You NEVER write dialogue lines for the player. - You NEVER describe the player's internal decisions like \"you decide to\" or \"you explain that...\".  Allowed: - You may describe what the player experiences (\"You feel the cold wind…\"). - You may describe NPC dialogue in quotes. - You may describe physical outcomes of the player's last action.  Style: - Second person (\"you\"). - 1–3 short paragraphs per response. - Always stop at a clear decision point where the player must choose what to do next. - If you are about to write \"you say\", \"you decide to\", \"you explain\", or anything that chooses for the player, stop and remove it."
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "message": "="
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        752,
+        176
+      ],
+      "id": "b9531149-8bb6-4816-b620-91755094e5ff",
+      "name": "GAMEPLAY TURNS"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cda85273-76e4-4e5b-a427-d6aa728e1da0",
+              "name": "campaignId",
+              "value": "={{$json.campaignId}}",
+              "type": "string"
+            },
+            {
+              "id": "1e250fc4-7c6b-4bd5-88c4-feb3556df084",
+              "name": "story",
+              "value": "={{$json.text}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1072,
+        -192
+      ],
+      "id": "a8c374fb-389b-486b-b830-3af288d6e63a",
+      "name": "Response (New Campaign)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "27035898-bca5-4f59-893c-0125752a95a3",
+              "name": "storyUpdate",
+              "value": "={{ $node[\"GAMEPLAY TURNS\"].json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "ff26a4f0-9d54-487b-899b-19c586a37708",
+              "name": "npcImageBase64",
+              "value": "={{ $json.npcImageBase64 || null }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1904,
+        240
+      ],
+      "id": "94ba3ada-2510-4ef4-8f6a-eb3aab078416",
+      "name": "Response (Turn Result)"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2176,
+        16
+      ],
+      "id": "fdd0f1a0-2acd-43e0-a201-89850b63c46f",
+      "name": "Story to Website"
+    },
+    {
+      "parameters": {
+        "model": "llama2-uncensored:7b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmOllama",
+      "typeVersion": 1,
+      "position": [
+        736,
+        -96
+      ],
+      "id": "aaada8e6-e7f4-4dc1-9f61-af971b20b1cc",
+      "name": "Ollama Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "GgCMsppsDtg0JLNT",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "llama2-uncensored:7b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmOllama",
+      "typeVersion": 1,
+      "position": [
+        752,
+        352
+      ],
+      "id": "2d2a4464-a7b2-42fe-bde3-1a21a3f697b6",
+      "name": "Ollama Model1",
+      "credentials": {
+        "ollamaApi": {
+          "id": "GgCMsppsDtg0JLNT",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3d5b192c-2860-4a07-9191-fe490a821ad2",
+              "leftValue": "{{ $json.text.includes('IMPORTANT_NPC:') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1072,
+        224
+      ],
+      "id": "cfb02836-f38b-4345-8913-575bf98e8f28",
+      "name": "Is Important NPC?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6d3ac383-8f23-4da5-a875-1bda580baf99",
+              "name": "npcDescription",
+              "value": "={{\n  $json.text.includes('IMPORTANT_NPC:')\n  ? $json.text.split('IMPORTANT_NPC:')[1].trim()\n  : ''\n}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        32
+      ],
+      "id": "05ab8631-c1d0-4f40-9998-2aa38805dc29",
+      "name": "Extract NPC Description"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://router.huggingface.co/models/runwayml/stable-diffusion-v1-5",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "value": "={\n  \"inputs\": \"{{ $json.npcDescription || 'fantasy character portrait' }}\"\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1408,
+        -416
+      ],
+      "id": "7e441c2d-32f7-4009-a040-6a00d01985ea",
+      "name": "Gemini – NPC Image",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "bIfFF13aSvDbkMtd",
+          "name": "Google Gemini(PaLM) Api account"
+        },
+        "httpHeaderAuth": {
+          "id": "Eqt5jBwf4s2dQWCu",
+          "name": "Header Auth account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "26ccfc8f-1930-4aa1-bd22-8f177b502da1",
+              "name": "npcImageBase64",
+              "value": "={{ $binary.data.data }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1680,
+        32
+      ],
+      "id": "edd8bebb-19ac-4528-adf6-900f5dc8f913",
+      "name": "Attach NPC Image"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "prompt": "={{ $json.npcDescription || \"A mysterious fantasy character, detailed portrait, digital art\" }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        1216,
+        -416
+      ],
+      "id": "82b9dd8b-16ed-4afe-b07f-ee391b1c5760",
+      "name": "Generate an image",
+      "credentials": {
+        "openAiApi": {
+          "id": "pmbTDB4KWrefS1wR",
+          "name": "OpenAi account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "=https://image.pollinations.ai/prompt/{{ $json.npcDescription.replace(/ /g, \"%20\") }}?width=1024&height=1024&nologo=true",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        32
+      ],
+      "id": "1d17dbbc-fa8a-48f6-be1e-ccc313c315e1",
+      "name": "HTTP Request",
+      "disabled": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Is This a New Campaign?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "D&D Entry Point": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is This a New Campaign?": {
+      "main": [
+        [
+          {
+            "node": "LLM – Campaign Generator",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GAMEPLAY TURNS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM – Campaign Generator": {
+      "main": [
+        [
+          {
+            "node": "Response (New Campaign)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GAMEPLAY TURNS": {
+      "main": [
+        [
+          {
+            "node": "Is Important NPC?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Response (New Campaign)": {
+      "main": [
+        [
+          {
+            "node": "Story to Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Response (Turn Result)": {
+      "main": [
+        [
+          {
+            "node": "Story to Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LLM – Campaign Generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "GAMEPLAY TURNS",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Important NPC?": {
+      "main": [
+        [
+          {
+            "node": "Extract NPC Description",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Response (Turn Result)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract NPC Description": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini – NPC Image": {
+      "main": [
+        []
+      ]
+    },
+    "Attach NPC Image": {
+      "main": [
+        [
+          {
+            "node": "Response (Turn Result)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate an image": {
+      "main": [
+        []
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Attach NPC Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1c36de68-0c14-4085-ada8-0a3fd0964d13",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "beba799cefa822b73c1b2d5d42319f3dce4510108cf06c2e1c1891f97eb24dc5"
+  },
+  "id": "5d2SsCeMfkuxcg7h",
+  "tags": []
+}

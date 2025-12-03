@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Dungeon Master Chat</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* Custom "Vibe-Coded" Styles */
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #121212;
+      background-image: radial-gradient(circle at top left, #300000 0%, #121212 50%, #121212 100%);
+      color: #E0E0E0;
+      min-height: 100vh;
+    }
+    .vibe-card {
+      background-color: #1e1e1e;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      border: 1px solid #333;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .vibe-button {
+      background: linear-gradient(145deg, #A80000, #5C0000);
+      border: 2px solid #E0E0E0;
+      text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.7);
+    }
+    .vibe-button:hover {
+      background: linear-gradient(145deg, #C00000, #700000);
+      transform: scale(1.05);
+    }
+    .dnd-select {
+      background-color: #333;
+      border-color: #A80000;
+      color: #E0E0E0;
+    }
+    .chat-message {
+      max-width: 80%;
+      padding: 8px 12px;
+      border-radius: 12px;
+      margin-bottom: 8px;
+      word-wrap: break-word;
+    }
+    .ai-message {
+      background-color: #5C0000;
+      color: #ffffff;
+      align-self: flex-start;
+    }
+    .user-message {
+      background-color: #333;
+      color: #E0E0E0;
+      align-self: flex-end;
+    }
+    #chat-window {
+      height: 50vh;
+      overflow-y: auto;
+      border: 1px solid #333;
+    }
+    pre {
+      white-space: pre-wrap;
+      font-family: 'Inter', sans-serif;
+    }
+    
+    /* Banner Image Styling */
+    .banner-container {
+        position: relative;
+        height: 250px; /* Adjust height here */
+        overflow: hidden;
+        border-radius: 0.75rem; /* Matches rounded-xl */
+        margin-bottom: 2rem;
+        border: 2px solid rgba(127, 29, 29, 0.5);
+    }
+    .banner-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 20%; /* Shifts focus to the face */
+        filter: grayscale(100%) brightness(0.7);
+        transition: all 0.5s ease;
+    }
+    .vibe-card:hover .banner-img {
+        filter: grayscale(0%) brightness(1);
+        transform: scale(1.02);
+    }
+    .banner-overlay {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 50%;
+        background: linear-gradient(to top, #1e1e1e 0%, transparent 100%);
+    }
+  </style>
+</head>
+
+<body class="p-4 flex items-center justify-center">
+  <div id="app" class="max-w-4xl w-full p-8 rounded-xl vibe-card">
+    
+    <div class="banner-container">
+      <img
+        src="banner.jpg"
+        alt="Demon Face Banner - If missing, check file name is banner.jpg"
+        class="banner-img"
+        onerror="this.style.display='none'; alert('Image not found! Make sure the file is named banner.jpg and is in the same folder.');"
+      />
+      <div class="banner-overlay"></div>
+    </div>
+    <h1 class="text-4xl font-bold text-center text-red-500 mb-6 tracking-wider">
+      AI DUNGEON MASTER CHAT
+    </h1>
+    <p id="loading-message" class="text-center text-red-400 mb-8">
+      Initializing session...
+    </p>
+
+    <div id="campaign-selector-container" class="mb-6 hidden">
+      <label for="campaign-dropdown" class="block text-lg font-medium mb-2">
+        Continue or Start New Campaign:
+      </label>
+      <select
+        id="campaign-dropdown"
+        class="dnd-select w-full p-3 rounded-lg shadow-inner"
+      >
+        </select>
+
+      <button
+        id="delete-campaign-button"
+        class="mt-3 px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+        disabled
+      >
+        Delete This Campaign
+      </button>
+    </div>
+
+    <div id="setup-container">
+      <p class="text-center text-gray-400 mb-8">
+        Set your campaign parameters to begin your adventure.
+      </p>
+
+      <form id="campaign-form" class="space-y-6">
+        <div>
+          <label
+            for="campaignLength"
+            class="block text-lg font-medium mb-2"
+            >1. Choose Campaign Length:</label
+          >
+          <select
+            id="campaignLength"
+            name="campaignLength"
+            required
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+          >
+            <option value="short">Short (3 Objectives)</option>
+            <option value="medium">Medium (5 Objectives)</option>
+            <option value="long">Long (10 Objectives)</option>
+          </select>
+        </div>
+
+        <div>
+          <label
+            for="themePreset"
+            class="block text-lg font-medium mb-2"
+            >2. Campaign Theme/Genre:</label
+          >
+          <select
+            id="themePreset"
+            name="themePreset"
+            required
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+            onchange="toggleCustom('themePreset', 'customThemeContainer')"
+          >
+            <option value="DM_CHOICE">DM's Choice (Let the AI decide)</option>
+            <option value="DND Fantasy">Classic D&D Fantasy</option>
+            <option value="Sci-Fi">Sci-Fi (Space Travel, Blasters, AI)</option>
+            <option value="Apocalyptic">
+              Post-Apocalyptic (Wastelands, Survival)
+            </option>
+            <option value="Custom">Custom Theme...</option>
+          </select>
+        </div>
+        <div id="customThemeContainer" class="hidden pl-4">
+          <input
+            type="text"
+            id="customTheme"
+            name="customTheme"
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+            placeholder="E.g., Stranger Things, Steampunk, Western"
+          />
+        </div>
+
+        <div>
+          <label
+            for="characterName"
+            class="block text-lg font-medium mb-2"
+            >3. Name Your Character:</label
+          >
+          <input
+            type="text"
+            id="characterName"
+            name="characterName"
+            value="Kaelen"
+            required
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+            placeholder="E.g., Kaelen, Lyra, Throg"
+          />
+        </div>
+
+        <div>
+          <label
+            for="classPreset"
+            class="block text-lg font-medium mb-2"
+            >4. Choose Your Class/Role:</label
+          >
+          <select
+            id="classPreset"
+            name="classPreset"
+            required
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+            onchange="toggleCustom('classPreset', 'customClassContainer')"
+          >
+            <option value="DM_CHOICE">DM's Choice (Let the AI decide)</option>
+            <option value="Fighter">Fighter (Brave and Strong)</option>
+            <option value="Wizard">Wizard (Cunning and Magical)</option>
+            <option value="Rogue">Rogue (Stealthy and Clever)</option>
+            <option value="Custom">Custom Class/Role...</option>
+          </select>
+        </div>
+        <div id="customClassContainer" class="hidden pl-4">
+          <input
+            type="text"
+            id="customClass"
+            name="customClass"
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+            placeholder="E.g., Psionic Investigator, Space Marine, Truck Driver"
+          />
+        </div>
+
+        <div>
+          <label
+            for="intentPreset"
+            class="block text-lg font-medium mb-2"
+            >5. Your Starting Intent:</label
+          >
+          <select
+            id="intentPreset"
+            name="intentPreset"
+            required
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+            onchange="toggleCustom('intentPreset', 'customIntentContainer')"
+          >
+            <option value="DM_CHOICE">DM's Choice (Let the AI decide)</option>
+            <option value="recover a stolen relic">Recover a Stolen Relic</option>
+            <option value="rescue a kidnapped ally">
+              Rescue a Kidnapped Ally
+            </option>
+            <option value="investigate strange disappearances">
+              Investigate Strange Disappearances
+            </option>
+            <option value="Custom">Custom Intent...</option>
+          </select>
+        </div>
+        <div id="customIntentContainer" class="hidden pl-4">
+          <textarea
+            id="customIntent"
+            name="customIntent"
+            rows="2"
+            class="dnd-select w-full p-3 rounded-lg shadow-inner"
+            placeholder="E.g., I want to steal the blueprints for the enemy's superweapon."
+          ></textarea>
+        </div>
+
+        <button
+          type="submit"
+          id="submit-button"
+          disabled
+          class="vibe-button w-full py-3 rounded-lg text-xl font-semibold transform transition duration-200"
+        >
+          START CAMPAIGN
+        </button>
+      </form>
+    </div>
+
+    <div id="chat-container" class="hidden">
+      <div
+        id="chat-window"
+        class="p-4 flex flex-col space-y-3 rounded-lg mb-4 bg-gray-900"
+      >
+        </div>
+
+      <form id="chat-form" class="flex space-x-2">
+        <input
+          type="text"
+          id="user-input"
+          placeholder="Enter your next move..."
+          required
+          class="dnd-select flex-grow p-3 rounded-lg shadow-inner focus:outline-none focus:ring-2 focus:ring-red-500"
+        />
+        <button
+          type="submit"
+          class="vibe-button py-3 px-6 rounded-lg font-semibold transform transition duration-200"
+        >
+          SEND
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    /********************************************************
+     * FIREBASE SETUP
+     ********************************************************/
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      onAuthStateChanged,
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      query,
+      orderBy,
+      onSnapshot,
+      addDoc,
+      getDocs,
+      serverTimestamp,
+      setLogLevel,
+      deleteDoc,
+      doc,
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+    setLogLevel("debug");
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAmtpqSn-WrjjaZnRdWF6VjGkfp6dTGZFk",
+      authDomain: "dnd-ai-d12b1.firebaseapp.com",
+      projectId: "dnd-ai-d12b1",
+      storageBucket: "dnd-ai-d12b1.firebasestorage.app",
+      messagingSenderId: "516534163418",
+      appId: "1:516534163418:web:42c013ab6ae1beb8d852e3",
+      measurementId: "G-BBLPDN5C2D",
+    };
+
+    const appId = "dnd-ai-d12b1";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+
+    /********************************************************
+     * GLOBAL STATE + DOM
+     ********************************************************/
+    let userId = null;
+    let campaignId = null;
+
+    const loadingMessage = document.getElementById("loading-message");
+    const setupContainer = document.getElementById("setup-container");
+    const campaignForm = document.getElementById("campaign-form");
+    const chatContainer = document.getElementById("chat-container");
+    const submitButton = document.getElementById("submit-button");
+    const campaignDropdown = document.getElementById("campaign-dropdown");
+    const deleteCampaignButton = document.getElementById("delete-campaign-button");
+
+    function getCampaignsCollection(uid) {
+      return collection(db, `artifacts/${appId}/users/${uid}/campaigns`);
+    }
+
+    function getChatCollection(uid, campaignID) {
+      return collection(
+        db,
+        `artifacts/${appId}/users/${uid}/campaigns/${campaignID}/messages`
+      );
+    }
+
+    /********************************************************
+     * AUTH + INIT
+     ********************************************************/
+    async function initializeFirebase() {
+      try {
+        loadingMessage.textContent = "Connecting to Firebase...";
+
+        await signInAnonymously(auth);
+
+        onAuthStateChanged(auth, async (user) => {
+          if (user) {
+            userId = user.uid;
+            loadingMessage.textContent = `User ID: ${userId.substring(
+              0,
+              8
+            )}... (Ready)`;
+            submitButton.disabled = false;
+            await loadCampaigns(userId);
+          } else {
+            userId = null;
+            loadingMessage.textContent = "Authentication failed.";
+          }
+        });
+      } catch (err) {
+        console.error("Firebase initialization failed:", err);
+        loadingMessage.textContent = `Initialization error: ${err.message}`;
+      }
+    }
+
+    /********************************************************
+     * LOAD CAMPAIGNS
+     ********************************************************/
+    async function loadCampaigns(uid) {
+      const campaignsRef = getCampaignsCollection(uid);
+      const q = query(campaignsRef);
+
+      try {
+        const snapshot = await getDocs(q);
+        let campaignsExist = false;
+
+        campaignDropdown.innerHTML =
+          '<option value="">--- Select Campaign ---</option>' +
+          '<option value="NEW_CAMPAIGN">Start New Campaign</option>';
+
+        snapshot.forEach((docSnap) => {
+          campaignsExist = true;
+          const campaign = docSnap.data();
+          const name = campaign.campaignName || "Untitled Campaign";
+          const length = campaign.campaignLength || "";
+
+          const option = document.createElement("option");
+          option.value = docSnap.id;
+          option.textContent = `${name} (${length})`;
+          campaignDropdown.appendChild(option);
+        });
+
+        if (campaignsExist) {
+          document
+            .getElementById("campaign-selector-container")
+            .classList.remove("hidden");
+          campaignForm.classList.add("hidden");
+        } else {
+          campaignDropdown.value = "NEW_CAMPAIGN";
+          document
+            .getElementById("campaign-selector-container")
+            .classList.add("hidden");
+          campaignForm.classList.remove("hidden");
+        }
+
+        loadingMessage.textContent = `User ID: ${userId.substring(
+          0,
+          8
+        )}... Select a Campaign.`;
+        deleteCampaignButton.disabled = true;
+      } catch (err) {
+        console.error("Error loading campaigns:", err);
+        loadingMessage.textContent = "Error loading saved games.";
+      }
+    }
+
+    /********************************************************
+     * CHAT LISTENER
+     ********************************************************/
+    function listenToChat(uid, cId) {
+      campaignId = cId;
+      const chatRef = getChatCollection(uid, cId);
+      const q = query(chatRef, orderBy("timestamp", "asc"));
+
+      setupContainer.classList.add("hidden");
+      chatContainer.classList.remove("hidden");
+
+      onSnapshot(q, (snapshot) => {
+        const chatWindow = document.getElementById("chat-window");
+        chatWindow.innerHTML = "";
+        snapshot.forEach((docSnap) => {
+          const message = docSnap.data();
+          const msgDiv = document.createElement("div");
+          msgDiv.className = `chat-message ${
+            message.role === "ai"
+              ? "ai-message self-start"
+              : "user-message self-end"
+          }`;
+
+          // Text portion
+          if (message.text) {
+            const textEl = document.createElement("pre");
+            textEl.textContent = message.text;
+            msgDiv.appendChild(textEl);
+          }
+
+          // NPC image portion (if present)
+          if (message.npcImageBase64) {
+            const img = document.createElement("img");
+            img.src = `data:image/png;base64,${message.npcImageBase64}`;
+            img.alt = "NPC portrait";
+            img.className =
+              "mt-2 rounded-lg max-w-xs border border-gray-700 shadow-lg";
+            msgDiv.appendChild(img);
+          }
+
+          chatWindow.appendChild(msgDiv);
+        });
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+      });
+    }
+
+    /********************************************************
+     * DROPDOWN CHANGE
+     ********************************************************/
+    campaignDropdown.addEventListener("change", function () {
+      const selectedId = this.value;
+
+      if (selectedId === "NEW_CAMPAIGN") {
+        setupContainer.classList.remove("hidden");
+        campaignForm.classList.remove("hidden");
+        chatContainer.classList.add("hidden");
+        campaignId = null;
+        loadingMessage.textContent = "Starting a new campaign...";
+        deleteCampaignButton.disabled = true;
+      } else if (selectedId) {
+        setupContainer.classList.add("hidden");
+        campaignForm.classList.add("hidden");
+        chatContainer.classList.remove("hidden");
+        listenToChat(userId, selectedId);
+        loadingMessage.textContent = "Loaded campaign.";
+        deleteCampaignButton.disabled = false;
+      } else {
+        campaignForm.classList.add("hidden");
+        deleteCampaignButton.disabled = true;
+      }
+    });
+
+    /********************************************************
+     * DELETE CURRENT CAMPAIGN
+     ********************************************************/
+    async function deleteCurrentCampaign() {
+      if (!campaignId || !userId) {
+        alert("No campaign selected.");
+        return;
+      }
+
+      const confirmDelete = confirm(
+        "Delete this campaign and all its messages? This cannot be undone."
+      );
+      if (!confirmDelete) return;
+
+      try {
+        // 1. Delete all messages
+        const messagesRef = getChatCollection(userId, campaignId);
+        const msgSnap = await getDocs(messagesRef);
+        const deletions = [];
+        msgSnap.forEach((d) => deletions.push(deleteDoc(d.ref)));
+        await Promise.all(deletions);
+
+        // 2. Delete campaign document
+        const campaignDocRef = doc(
+          db,
+          `artifacts/${appId}/users/${userId}/campaigns/${campaignId}`
+        );
+        await deleteDoc(campaignDocRef);
+
+        // 3. Reset UI
+        campaignId = null;
+        document.getElementById("chat-window").innerHTML = "";
+        chatContainer.classList.add("hidden");
+        setupContainer.classList.remove("hidden");
+        loadingMessage.textContent = "Campaign deleted.";
+        deleteCampaignButton.disabled = true;
+
+        await loadCampaigns(userId);
+      } catch (err) {
+        console.error("Error deleting campaign:", err);
+        alert("Failed to delete campaign. See console for details.");
+      }
+    }
+
+    deleteCampaignButton.addEventListener("click", deleteCurrentCampaign);
+
+    /********************************************************
+     * FORM DATA + CUSTOM FIELDS
+     ********************************************************/
+    function cleanFormData(formData) {
+      const data = Object.fromEntries(formData.entries());
+
+      data.finalTheme =
+        data.themePreset === "Custom" && data.customTheme
+          ? data.customTheme
+          : data.themePreset;
+      data.finalClass =
+        data.classPreset === "Custom" && data.customClass
+          ? data.customClass
+          : data.classPreset;
+      data.finalIntent =
+        data.intentPreset === "Custom" && data.customIntent
+          ? data.customIntent
+          : data.intentPreset;
+
+      data.userId = userId;
+      data.initialRequest = true;
+      data.campaignName = `${data.characterName}'s ${data.finalTheme} Quest`;
+
+      return data;
+    }
+
+    window.toggleCustom = function (selectId, containerId) {
+      const select = document.getElementById(selectId);
+      const container = document.getElementById(containerId);
+      const customInput = container.querySelector("input, textarea");
+
+      if (select.value === "Custom") {
+        container.classList.remove("hidden");
+        if (customInput) customInput.setAttribute("required", "required");
+      } else {
+        container.classList.add("hidden");
+        if (customInput) {
+          customInput.removeAttribute("required");
+          customInput.value = "";
+        }
+      }
+    };
+
+    /********************************************************
+     * N8N WEBHOOK
+     ********************************************************/
+    const N8N_WEBHOOK_URL = "http://localhost:5678/webhook/ai-dm-chat";
+
+    /********************************************************
+     * START CAMPAIGN SUBMIT
+     ********************************************************/
+    campaignForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+
+      const formData = new FormData(campaignForm);
+      const data = cleanFormData(formData);
+
+      submitButton.disabled = true;
+      submitButton.textContent = "Generating World...";
+      loadingMessage.textContent = "Generating initial campaign brief...";
+      loadingMessage.classList.remove("hidden");
+
+      try {
+        const response = await fetch(N8N_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+
+        if (!response.ok) {
+          throw new Error(`n8n Webhook failed with status: ${response.status}`);
+        }
+
+        const result = await response.json();
+
+        const story =
+          result.story ||
+          result.text ||
+          (result.message && result.message.content);
+
+        if (!story) {
+          throw new Error("n8n did not return a 'story' field.");
+        }
+
+        const newCampaignId =
+          result.campaignId ||
+          `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+
+        campaignId = newCampaignId;
+
+        const campaignsRef = getCampaignsCollection(userId);
+        await addDoc(campaignsRef, {
+          campaignName: data.campaignName,
+          campaignLength: data.campaignLength,
+          createdAt: serverTimestamp(),
+        });
+
+        const chatRef = getChatCollection(userId, campaignId);
+        await addDoc(chatRef, {
+          role: "ai",
+          text: story,
+          npcImageBase64: result.npcImageBase64 || null,
+          timestamp: serverTimestamp(),
+        });
+
+        loadingMessage.textContent =
+          "Campaign initialized. Waiting for Dungeon Master...";
+        await loadCampaigns(userId);
+        listenToChat(userId, campaignId);
+      } catch (error) {
+        console.error("Workflow error:", error);
+        loadingMessage.textContent = `Error starting campaign: ${error.message}. Check n8n logs.`;
+        submitButton.disabled = false;
+        submitButton.textContent = "RETRY START CAMPAIGN";
+      }
+    });
+
+    /********************************************************
+     * CHAT SUBMIT
+     ********************************************************/
+    document
+      .getElementById("chat-form")
+      .addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (!campaignId) return;
+
+        const inputField = document.getElementById("user-input");
+        const userText = inputField.value.trim();
+        if (!userText) return;
+
+        inputField.value = "";
+        inputField.disabled = true;
+
+        const chatRef = getChatCollection(userId, campaignId);
+
+        await addDoc(chatRef, {
+          role: "user",
+          text: userText,
+          timestamp: serverTimestamp(),
+        });
+
+        try {
+          const response = await fetch(N8N_WEBHOOK_URL, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    userId,
+    campaignId,
+    userMessage: userText,
+    initialRequest: false,
+  }),
+});
+
+const raw = await response.text();
+console.log("Raw response from n8n (chat):", raw);
+
+if (!response.ok) {
+  throw new Error(
+    `n8n Webhook (chat) failed with status: ${response.status}, body: ${raw}`
+  );
+}
+
+let result;
+try {
+  result = JSON.parse(raw);
+} catch (e) {
+  console.error("Failed to parse n8n JSON:", e);
+  alert("n8n did not return valid JSON. Check console output.");
+  inputField.disabled = false;
+  return;
+}
+
+          if (result.storyUpdate) {
+            await addDoc(chatRef, {
+              role: "ai",
+              text: result.storyUpdate,
+              npcImageBase64: result.npcImageBase64 || null,
+              timestamp: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          console.error("Error sending chat trigger to n8n:", err);
+        } finally {
+          inputField.disabled = false;
+          inputField.focus();
+        }
+      });
+
+    document.addEventListener("DOMContentLoaded", initializeFirebase);
+  </script>
+</body>
+</html>
